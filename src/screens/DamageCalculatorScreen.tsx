@@ -1,10 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, LayoutChangeEvent } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Swords, Minus, Plus } from 'lucide-react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTeamStore } from '../store/teamStore';
-import { PokemonListItem } from '../components/PokemonListItem';
+import { PokemonRosterRow } from '../components/PokemonRosterRow';
 import { StatBar } from '../components/StatBar';
+import { DamageClassBadge } from '../components/DamageClassBadge';
+import { MoveEffectHint } from '../components/MoveEffectHint';
+import { TypeBadge } from '../components/TypeBadge';
+import { PokeApi } from '../api/pokeClient';
+import type { ApiMove } from '../api/types';
 import { PokemonInstance, EquippedMove, StatusCondition } from '../domain/types';
 import { calcHp } from '../domain/stats';
 import { DEFAULT_IV, DEFAULT_EV } from '../domain/types';
@@ -17,40 +22,36 @@ interface DamageCalculatorScreenProps {
   navigation: NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 }
 
-function allInstances(team: (PokemonInstance | null)[], boxMons: Record<string, (PokemonInstance | null)[]>): PokemonInstance[] {
-  const fromTeam = team.filter((m): m is PokemonInstance => m !== null);
-  const fromBoxes = Object.values(boxMons)
-    .flat()
-    .filter((m): m is PokemonInstance => m !== null);
-  return [...fromTeam, ...fromBoxes];
-}
-
-const COLUMNS = 3;
-const ROWS = 2;
-// PokemonListItem adds Spacing.xs margin on every side plus a 1px border,
-// so each card consumes cardSize + CARD_OVERHEAD beyond its content size.
-const CARD_OVERHEAD = Spacing.xs * 2 + 2;
-
 const STATUS_OPTIONS: StatusCondition[] = ['none', 'paralyzed', 'burned', 'poisoned', 'asleep', 'frozen', 'confused'];
 
 export function DamageCalculatorScreen({ navigation }: DamageCalculatorScreenProps) {
   const team = useTeamStore((s) => s.team);
-  const boxMons = useTeamStore((s) => s.boxMons);
   const updateInstance = useTeamStore((s) => s.updateInstance);
-  const roster = useMemo(() => allInstances(team, boxMons), [team, boxMons]);
-  const [gridSize, setGridSize] = useState({ width: 0, height: 0 });
-
-  const onGridLayout = (e: LayoutChangeEvent) => {
-    const { width, height } = e.nativeEvent.layout;
-    setGridSize({ width, height });
-  };
+  const roster = useMemo(() => team.filter((m): m is PokemonInstance => m !== null), [team]);
 
   const [attackerId, setAttackerId] = useState<string | null>(null);
   const attacker = roster.find((m) => m.instanceId === attackerId) ?? null;
 
-  const cardWidth = gridSize.width / COLUMNS - CARD_OVERHEAD;
-  const cardHeight = gridSize.height / ROWS - CARD_OVERHEAD;
-  const cardSize = Math.max(0, Math.min(cardWidth, cardHeight));
+  const [moveDetails, setMoveDetails] = useState<Record<string, ApiMove>>({});
+  useEffect(() => {
+    if (!attacker) return;
+    let cancelled = false;
+    setMoveDetails({});
+    (async () => {
+      for (const move of attacker.moves) {
+        if (cancelled) return;
+        try {
+          const detail = await PokeApi.getMoveByUrl(move.url);
+          if (!cancelled) setMoveDetails((prev) => ({ ...prev, [move.name]: detail }));
+        } catch {
+          // Offline or move fetch failed — badge simply stays absent for this move.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [attacker?.instanceId]);
 
   const maxHp = attacker
     ? calcHp({ base: attacker.baseStats.hp, level: attacker.level, iv: attacker.ivs.hp ?? DEFAULT_IV, ev: attacker.evs.hp ?? DEFAULT_EV })
@@ -93,20 +94,18 @@ export function DamageCalculatorScreen({ navigation }: DamageCalculatorScreenPro
     <View style={styles.container}>
       <View style={styles.leftColumn}>
         <Text style={styles.sectionTitle}>{Strings.calculator.roster}</Text>
-        <View style={styles.rosterGrid} onLayout={onGridLayout}>
-          {gridSize.width > 0 && (
-            <View style={styles.grid}>
-              {roster.map((item) => (
-                <PokemonListItem
-                  key={item.instanceId}
+        <View style={styles.rosterCard}>
+          <View style={styles.grid}>
+            {roster.map((item) => (
+              <View key={item.instanceId} style={styles.gridCell}>
+                <PokemonRosterRow
                   instance={item}
-                  size={cardSize}
                   selected={item.instanceId === attackerId}
                   onPress={() => setAttackerId(item.instanceId)}
                 />
-              ))}
-            </View>
-          )}
+              </View>
+            ))}
+          </View>
         </View>
         {attacker && (
           <View style={styles.hpSection}>
@@ -136,13 +135,20 @@ export function DamageCalculatorScreen({ navigation }: DamageCalculatorScreenPro
         ) : attacker.moves.length === 0 ? (
           <Text style={styles.hint}>{Strings.calculator.noMoves}</Text>
         ) : (
-          attacker.moves.map((move) => (
+          attacker.moves.map((move) => {
+            const detail = moveDetails[move.name];
+            return (
             <View key={move.name} style={styles.moveRow}>
               <Pressable
                 style={styles.moveNameArea}
                 onPress={() => navigation.navigate('CalcTypeSelect', { attackerId: attacker.instanceId, move })}
               >
-                <Text style={styles.moveName}>{move.name.replace(/-/g, ' ')}</Text>
+                <View style={styles.moveNameRow}>
+                  {detail && <TypeBadge type={detail.type.name} compact />}
+                  {detail && <DamageClassBadge damageClass={detail.damage_class.name} compact />}
+                  <Text style={styles.moveName}>{move.name.replace(/-/g, ' ')}</Text>
+                </View>
+                {detail && <MoveEffectHint move={detail} compact />}
               </Pressable>
               <View style={styles.ppControls}>
                 <Pressable style={styles.ppButton} onPress={() => adjustPp(move, -1)}>
@@ -156,7 +162,8 @@ export function DamageCalculatorScreen({ navigation }: DamageCalculatorScreenPro
                 </Pressable>
               </View>
             </View>
-          ))
+            );
+          })
         )}
       </View>
     </View>
@@ -168,12 +175,25 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl, gap: Spacing.md },
   emptyText: { color: Colors.muted, fontFamily: Fonts.body, textAlign: 'center' },
 
-  leftColumn: { flex: 1.2, borderRightWidth: 1, borderRightColor: Colors.border, padding: Spacing.lg },
+  leftColumn: { flex: 1.2, flexDirection: 'column', borderRightWidth: 1, borderRightColor: Colors.border, padding: Spacing.lg },
   rightColumn: { flex: 1, padding: Spacing.lg },
   sectionTitle: { fontFamily: Fonts.title, fontSize: 11, color: Colors.muted, letterSpacing: 1.5, marginBottom: Spacing.sm },
   hint: { color: Colors.faint, fontFamily: Fonts.body, fontSize: 12 },
-  rosterGrid: { flex: 1 },
-  grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
+  rosterCard: {
+    maxHeight: 190,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.xs,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  gridCell: {
+    width: '33.33%',
+  },
   hpSection: { marginTop: Spacing.sm },
   statusSectionTitle: {
     fontFamily: Fonts.title,
@@ -207,6 +227,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   moveNameArea: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.md },
+  moveNameRow: { flexDirection: 'row', alignItems: 'center' },
   moveName: { textTransform: 'capitalize', color: Colors.text, fontFamily: Fonts.bodySemiBold, fontSize: 13 },
   ppControls: {
     flexDirection: 'row',

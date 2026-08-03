@@ -7,6 +7,7 @@ export type RootStackParamList = {
   AddPokemonList: { targetLocation?: SlotLocation; generationId: number };
   AddPokemonConfirm: { targetLocation?: SlotLocation; speciesName: string };
   CalcTypeSelect: { attackerId: string; move: EquippedMove };
+  BattleInvite: { peerId: string; peerName: string };
 };
 
-export type MainTabId = 'Team' | 'PC' | 'Calculator';
+export type MainTabId = 'Team' | 'PC' | 'Calculator' | 'Combat';

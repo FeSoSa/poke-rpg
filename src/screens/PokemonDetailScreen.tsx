@@ -1,16 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Image, ScrollView, Pressable, TextInput, StyleSheet, Alert, ActivityIndicator } from 'react-native';
-import { ArrowLeftRight, Trash2, Sparkles, Minus, Plus, ChevronUp } from 'lucide-react-native';
+import { ArrowLeftRight, Trash2, Sparkles, Minus, Plus, ChevronUp, Gem, Undo2 } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTeamStore } from '../store/teamStore';
 import { TypeBadge } from '../components/TypeBadge';
 import { MovePicker } from '../components/MovePicker';
+import { MegaFormPickerModal, MegaFormOption } from '../components/MegaFormPickerModal';
 import { calcOtherStat } from '../domain/stats';
 import { getXpForLevel, getXpToNextLevel, getLevelForXp } from '../domain/xp';
 import { DEFAULT_IV, DEFAULT_EV, DEFAULT_NATURE, StatusCondition } from '../domain/types';
 import { PokeApi } from '../api/pokeClient';
-import { applyEvolution, findEvolutionOptions, describeEvolutionRequirement } from '../domain/mappers';
-import type { ApiEvolutionChain, ApiGrowthRate } from '../api/types';
+import {
+  applyEvolution,
+  findEvolutionOptions,
+  describeEvolutionRequirement,
+  applyMegaEvolution,
+  revertMegaEvolution,
+  findMegaVarieties,
+} from '../domain/mappers';
+import type { ApiEvolutionChain, ApiGrowthRate, ApiPokemonSpecies } from '../api/types';
 import { Colors, Fonts, Radius, Spacing } from '../theme/theme';
 import { Strings } from '../i18n/strings';
 import type { RootStackParamList } from '../navigation/types';
@@ -34,6 +42,10 @@ export function PokemonDetailScreen({ route, navigation }: Props) {
   const [evolutionChain, setEvolutionChain] = useState<ApiEvolutionChain | null>(null);
   const [evolving, setEvolving] = useState(false);
   const [growthCurve, setGrowthCurve] = useState<ApiGrowthRate | null>(null);
+  const [species, setSpecies] = useState<ApiPokemonSpecies | null>(null);
+  const [megaTransforming, setMegaTransforming] = useState(false);
+  const [megaPickerVisible, setMegaPickerVisible] = useState(false);
+  const [megaOptions, setMegaOptions] = useState<MegaFormOption[]>([]);
 
   useEffect(() => {
     if (!found) return;
@@ -50,6 +62,14 @@ export function PokemonDetailScreen({ route, navigation }: Props) {
       .catch(() => setGrowthCurve(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found?.instance.growthRateUrl]);
+
+  useEffect(() => {
+    if (!found) return;
+    PokeApi.getSpeciesByUrl(found.instance.species.speciesUrl)
+      .then(setSpecies)
+      .catch(() => setSpecies(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found?.instance.species.speciesUrl]);
 
   if (!found) {
     return (
@@ -139,6 +159,52 @@ export function PokemonDetailScreen({ route, navigation }: Props) {
         { text: Strings.detail.evolve, onPress: () => handleEvolve(targetName) },
       ]
     );
+  };
+
+  const megaVarieties = species ? findMegaVarieties(species) : [];
+  const hasMegaForm = megaVarieties.length > 0;
+
+  const handleMegaTransform = async (slug: string) => {
+    setMegaPickerVisible(false);
+    setMegaTransforming(true);
+    try {
+      const updated = await applyMegaEvolution(instance, slug);
+      updateInstance(instanceId, () => updated);
+    } catch {
+      Alert.alert(Strings.detail.megaFailedTitle, Strings.detail.megaFailedMsg);
+    } finally {
+      setMegaTransforming(false);
+    }
+  };
+
+  const handleMegaButtonPress = async () => {
+    if (instance.megaForm) {
+      updateInstance(instanceId, (i) => revertMegaEvolution(i));
+      return;
+    }
+    if (megaVarieties.length === 1) {
+      handleMegaTransform(megaVarieties[0].name);
+      return;
+    }
+    setMegaTransforming(true);
+    try {
+      const resolved = await Promise.all(
+        megaVarieties.map(async (v) => {
+          const p = await PokeApi.getPokemonByUrl(v.url);
+          return {
+            slug: v.name,
+            label: formatMegaLabel(v.name),
+            spriteUrl: p.sprites.other?.['official-artwork']?.front_default ?? p.sprites.front_default,
+          };
+        })
+      );
+      setMegaOptions(resolved);
+      setMegaPickerVisible(true);
+    } catch {
+      Alert.alert(Strings.detail.megaFailedTitle, Strings.detail.megaFailedMsg);
+    } finally {
+      setMegaTransforming(false);
+    }
   };
 
   const isInTeam = location.kind === 'team';
@@ -313,9 +379,47 @@ export function PokemonDetailScreen({ route, navigation }: Props) {
             )}
           </View>
         )}
+
+        {hasMegaForm && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{Strings.detail.mega}</Text>
+            {megaTransforming ? (
+              <ActivityIndicator color={Colors.accent} />
+            ) : (
+              <Pressable
+                style={[styles.evolveButton, instance.megaForm && styles.megaButtonActive]}
+                onPress={handleMegaButtonPress}
+                disabled={megaTransforming}
+              >
+                {instance.megaForm ? (
+                  <Undo2 size={14} color={Colors.text} strokeWidth={2} />
+                ) : (
+                  <Gem size={14} color={Colors.gold} strokeWidth={2} />
+                )}
+                <Text style={instance.megaForm ? styles.megaButtonTextActive : styles.evolveButtonText}>
+                  {instance.megaForm ? Strings.detail.megaRevert : Strings.detail.megaTransform}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </ScrollView>
+
+      <MegaFormPickerModal
+        visible={megaPickerVisible}
+        options={megaOptions}
+        onSelect={handleMegaTransform}
+        onCancel={() => setMegaPickerVisible(false)}
+      />
     </View>
   );
+}
+
+function formatMegaLabel(slug: string): string {
+  const suffixMatch = slug.match(/-mega-(x|y)$/);
+  const base = slug.replace(/-mega(-(x|y))?$/, '');
+  const capitalized = base.charAt(0).toUpperCase() + base.slice(1);
+  return suffixMatch ? `Mega ${capitalized} ${suffixMatch[1].toUpperCase()}` : `Mega ${capitalized}`;
 }
 
 function StatCell({ label, value }: { label: string; value: number }) {
@@ -485,4 +589,7 @@ const styles = StyleSheet.create({
   evolveButtonTextGroup: { flex: 1 },
   evolveButtonText: { fontFamily: Fonts.bodySemiBold, color: Colors.gold, textTransform: 'capitalize', fontSize: 13 },
   evolveButtonRequirement: { fontFamily: Fonts.body, color: Colors.muted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' },
+
+  megaButtonActive: { backgroundColor: Colors.card, borderColor: Colors.border },
+  megaButtonTextActive: { fontFamily: Fonts.bodySemiBold, color: Colors.text, fontSize: 13 },
 });

@@ -9,9 +9,10 @@ interface StatBarProps {
   max: number;
   color: string;
   onChange: (next: number) => void;
+  readOnly?: boolean;
 }
 
-export function StatBar({ label, current, max, color, onChange }: StatBarProps) {
+export function StatBar({ label, current, max, color, onChange, readOnly = false }: StatBarProps) {
   const [draft, setDraft] = useState(String(current));
 
   React.useEffect(() => {
@@ -43,28 +44,30 @@ export function StatBar({ label, current, max, color, onChange }: StatBarProps) 
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: color }]} />
       </View>
-      <View style={styles.controlsRow}>
-        <Pressable style={styles.button} onPress={() => onChange(clamp(current - 5))}>
-          <Text style={styles.buttonText}>−5</Text>
-        </Pressable>
-        <Pressable style={styles.iconButton} onPress={() => onChange(clamp(current - 1))}>
-          <Minus size={16} color={Colors.muted} strokeWidth={2.5} />
-        </Pressable>
-        <TextInput
-          style={styles.input}
-          value={draft}
-          onChangeText={setDraft}
-          onBlur={commitDraft}
-          onSubmitEditing={commitDraft}
-          keyboardType="number-pad"
-        />
-        <Pressable style={styles.iconButton} onPress={() => onChange(clamp(current + 1))}>
-          <Plus size={16} color={color} strokeWidth={2.5} />
-        </Pressable>
-        <Pressable style={[styles.button, { borderColor: color }]} onPress={() => onChange(clamp(current + 5))}>
-          <Text style={[styles.buttonText, { color }]}>+5</Text>
-        </Pressable>
-      </View>
+      {!readOnly && (
+        <View style={styles.controlsRow}>
+          <Pressable style={styles.button} onPress={() => onChange(clamp(current - 5))}>
+            <Text style={styles.buttonText}>−5</Text>
+          </Pressable>
+          <Pressable style={styles.iconButton} onPress={() => onChange(clamp(current - 1))}>
+            <Minus size={16} color={Colors.muted} strokeWidth={2.5} />
+          </Pressable>
+          <TextInput
+            style={styles.input}
+            value={draft}
+            onChangeText={setDraft}
+            onBlur={commitDraft}
+            onSubmitEditing={commitDraft}
+            keyboardType="number-pad"
+          />
+          <Pressable style={styles.iconButton} onPress={() => onChange(clamp(current + 1))}>
+            <Plus size={16} color={color} strokeWidth={2.5} />
+          </Pressable>
+          <Pressable style={[styles.button, { borderColor: color }]} onPress={() => onChange(clamp(current + 5))}>
+            <Text style={[styles.buttonText, { color }]}>+5</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }

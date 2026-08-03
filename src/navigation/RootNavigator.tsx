@@ -7,6 +7,7 @@ import { AddPokemonScreen } from '../screens/AddPokemonScreen';
 import { AddPokemonListScreen } from '../screens/AddPokemonListScreen';
 import { AddPokemonConfirmScreen } from '../screens/AddPokemonConfirmScreen';
 import { CalcTypeSelectScreen } from '../screens/CalcTypeSelectScreen';
+import { BattleInviteScreen } from '../screens/BattleInviteScreen';
 import { Colors } from '../theme/theme';
 import { Strings } from '../i18n/strings';
 import type { RootStackParamList } from './types';
@@ -58,6 +59,11 @@ export function RootNavigator() {
           name="CalcTypeSelect"
           component={CalcTypeSelectScreen}
           options={{ title: Strings.nav.calcTypeSelectTitle, presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="BattleInvite"
+          component={BattleInviteScreen}
+          options={{ title: Strings.nav.battleInviteTitle, presentation: 'modal' }}
         />
       </Stack.Navigator>
     </NavigationContainer>

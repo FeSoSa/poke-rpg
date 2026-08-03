@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Users, Archive, Swords } from 'lucide-react-native';
+import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
+import { Users, Archive, Swords, Radar, LogOut } from 'lucide-react-native';
+import { useBattleStore } from '../store/battleStore';
 import { Colors, Fonts, SIDEBAR_WIDTH } from '../theme/theme';
 import { Strings } from '../i18n/strings';
 import type { MainTabId } from './types';
@@ -15,6 +16,7 @@ const TABS: TabConfig[] = [
   { id: 'Team', icon: Users, label: Strings.sidebar.team },
   { id: 'PC', icon: Archive, label: Strings.sidebar.pc },
   { id: 'Calculator', icon: Swords, label: Strings.sidebar.calc },
+  { id: 'Combat', icon: Radar, label: Strings.sidebar.combat },
 ];
 
 interface SidebarProps {
@@ -23,6 +25,29 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeTab, onSelect }: SidebarProps) {
+  const inBattle = useBattleStore((s) => s.connectionState === 'connected');
+
+  const confirmLeave = () => {
+    Alert.alert(Strings.battle.leaveBattleConfirmTitle, Strings.battle.leaveBattleConfirmMsg, [
+      { text: Strings.common.cancel, style: 'cancel' },
+      // Unmounting CombatSection (by navigating away) tears the Nearby
+      // Connections session down via useNearbyBattle's cleanup — no
+      // explicit disconnect call needed here.
+      { text: Strings.battle.leaveBattle, style: 'destructive', onPress: () => onSelect('Team') },
+    ]);
+  };
+
+  if (inBattle) {
+    return (
+      <View style={styles.sidebar}>
+        <Pressable style={styles.leaveButton} onPress={confirmLeave}>
+          <LogOut size={20} color={Colors.danger} strokeWidth={2} />
+          <Text style={styles.leaveLabel}>{Strings.battle.leaveBattle}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.sidebar}>
       <View style={styles.tabs}>
@@ -75,6 +100,20 @@ const styles = StyleSheet.create({
     color: Colors.muted,
     marginTop: 4,
     letterSpacing: 0.5,
+  },
+  leaveButton: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  leaveLabel: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: 10,
+    color: Colors.danger,
+    letterSpacing: 0.5,
+    textAlign: 'center',
   },
   labelActive: {
     color: Colors.accent,

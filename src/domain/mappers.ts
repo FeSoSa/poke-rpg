@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { PokeApi } from '../api/pokeClient';
-import type { ApiPokemon, ApiPokemonSpecies, ApiChainLink, ApiEvolutionDetail } from '../api/types';
+import type { ApiPokemon, ApiPokemonSpecies, ApiChainLink, ApiEvolutionDetail, NamedApiResource } from '../api/types';
 import type { PokemonInstance, StatBlock } from './types';
 import { DEFAULT_IV, DEFAULT_EV, DEFAULT_NATURE } from './types';
 import { calcHp, calcOtherStat } from './stats';
@@ -76,6 +76,7 @@ export function createInstanceFromApiBundle(
     spriteUrl,
     evolutionChainUrl: species.evolution_chain.url,
     growthRateUrl: species.growth_rate.url,
+    megaForm: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -147,6 +148,81 @@ export async function applyEvolution(
     spriteUrl,
     evolutionChainUrl: species.evolution_chain.url,
     growthRateUrl: species.growth_rate.url,
+    currentHp: Math.min(instance.currentHp, maxHp),
+    currentEnergy: Math.min(instance.currentEnergy, maxEnergy),
+    updatedAt: Date.now(),
+  };
+}
+
+// Reads a species' varieties for mega forms. PokeAPI variety pokemon names
+// follow "{species}-mega", "{species}-mega-x", "{species}-mega-y" —
+// filtering on "-mega" catches all three shapes. Returns 0 (most species),
+// 1 (e.g. venusaur-mega), or 2 (charizard, mewtwo) results.
+export function findMegaVarieties(species: ApiPokemonSpecies): NamedApiResource[] {
+  return species.varieties.map((v) => v.pokemon).filter((p) => p.name.includes('-mega'));
+}
+
+// Transforms an instance into a mega form: fetches the mega slug's pokemon
+// data and overwrites baseStats/types/spriteUrl in place, same as
+// applyEvolution — but unlike applyEvolution, species/evolutionChainUrl/
+// growthRateUrl are left untouched, since mega forms share the base
+// species' identity, moves, and evolution chain. Pre-mega values are
+// snapshotted into megaForm so revertMegaEvolution can restore them exactly
+// without a refetch.
+export async function applyMegaEvolution(
+  instance: PokemonInstance,
+  megaSlug: string
+): Promise<PokemonInstance> {
+  const pokemon = await PokeApi.getPokemon(megaSlug);
+  const baseStats = extractBaseStats(pokemon);
+  const maxHp = calcHp({
+    base: baseStats.hp,
+    level: instance.level,
+    iv: instance.ivs.hp ?? DEFAULT_IV,
+    ev: instance.evs.hp ?? DEFAULT_EV,
+  });
+  const maxEnergy = calcMaxEnergy(instance.level);
+  const spriteUrl =
+    pokemon.sprites.other?.['official-artwork']?.front_default ?? pokemon.sprites.front_default;
+  const types = pokemon.types.sort((a, b) => a.slot - b.slot).map((t) => t.type.name);
+
+  return {
+    ...instance,
+    baseStats,
+    types,
+    spriteUrl,
+    megaForm: {
+      slug: megaSlug,
+      preMegaBaseStats: instance.baseStats,
+      preMegaTypes: instance.types,
+      preMegaSpriteUrl: instance.spriteUrl,
+    },
+    currentHp: Math.min(instance.currentHp, maxHp),
+    currentEnergy: Math.min(instance.currentEnergy, maxEnergy),
+    updatedAt: Date.now(),
+  };
+}
+
+// Restores the pre-mega baseStats/types/sprite from the snapshot taken at
+// transform time. No network call needed. currentHp/currentEnergy are
+// clamped down to the base-form max, mirroring applyMegaEvolution.
+export function revertMegaEvolution(instance: PokemonInstance): PokemonInstance {
+  if (!instance.megaForm) return instance;
+  const { preMegaBaseStats, preMegaTypes, preMegaSpriteUrl } = instance.megaForm;
+  const maxHp = calcHp({
+    base: preMegaBaseStats.hp,
+    level: instance.level,
+    iv: instance.ivs.hp ?? DEFAULT_IV,
+    ev: instance.evs.hp ?? DEFAULT_EV,
+  });
+  const maxEnergy = calcMaxEnergy(instance.level);
+
+  return {
+    ...instance,
+    baseStats: preMegaBaseStats,
+    types: preMegaTypes,
+    spriteUrl: preMegaSpriteUrl,
+    megaForm: null,
     currentHp: Math.min(instance.currentHp, maxHp),
     currentEnergy: Math.min(instance.currentEnergy, maxEnergy),
     updatedAt: Date.now(),

@@ -6,6 +6,7 @@ import { Sidebar } from './Sidebar';
 import { TeamScreen } from '../screens/TeamScreen';
 import { PCBoxScreen } from '../screens/PCBoxScreen';
 import { DamageCalculatorScreen } from '../screens/DamageCalculatorScreen';
+import { CombatSection } from '../screens/CombatSection';
 import { Colors } from '../theme/theme';
 import type { RootStackParamList, MainTabId } from './types';
 
@@ -19,6 +20,7 @@ export function MainLayout({ navigation }: Props) {
     Team: <TeamScreen navigation={navigation} />,
     PC: <PCBoxScreen navigation={navigation} />,
     Calculator: <DamageCalculatorScreen navigation={navigation} />,
+    Combat: <CombatSection navigation={navigation} />,
   }[activeTab];
 
   return (

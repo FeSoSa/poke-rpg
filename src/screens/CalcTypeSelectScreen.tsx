@@ -16,20 +16,11 @@ import type { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CalcTypeSelect'>;
 
-function allInstances(team: (PokemonInstance | null)[], boxMons: Record<string, (PokemonInstance | null)[]>): PokemonInstance[] {
-  const fromTeam = team.filter((m): m is PokemonInstance => m !== null);
-  const fromBoxes = Object.values(boxMons)
-    .flat()
-    .filter((m): m is PokemonInstance => m !== null);
-  return [...fromTeam, ...fromBoxes];
-}
-
 export function CalcTypeSelectScreen({ route }: Props) {
   const { attackerId, move } = route.params;
   const findInstance = useTeamStore((s) => s.findInstance);
   const team = useTeamStore((s) => s.team);
-  const boxMons = useTeamStore((s) => s.boxMons);
-  const roster = useMemo(() => allInstances(team, boxMons), [team, boxMons]);
+  const roster = useMemo(() => team.filter((m): m is PokemonInstance => m !== null), [team]);
 
   const attacker = findInstance(attackerId)?.instance ?? null;
 

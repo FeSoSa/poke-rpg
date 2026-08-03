@@ -27,9 +27,34 @@ export interface EquippedMove {
   maxPP: number;
 }
 
+// Temporary in-battle buffs/debuffs, -6..+6 per stat. Never persisted on
+// PokemonInstance — reset when a battle starts or a Pokémon switches out.
+export interface StatStages {
+  attack: number;
+  defense: number;
+  specialAttack: number;
+  specialDefense: number;
+  speed: number;
+}
+
+export const INITIAL_STAT_STAGES: StatStages = {
+  attack: 0,
+  defense: 0,
+  specialAttack: 0,
+  specialDefense: 0,
+  speed: 0,
+};
+
 export type TeamSlotLocation = { kind: 'team'; index: number };
 export type PcSlotLocation = { kind: 'pc'; boxId: string; index: number };
 export type SlotLocation = TeamSlotLocation | PcSlotLocation;
+
+export interface MegaFormState {
+  slug: string;
+  preMegaBaseStats: StatBlock;
+  preMegaTypes: string[];
+  preMegaSpriteUrl: string | null;
+}
 
 export interface PokemonInstance {
   instanceId: string;
@@ -49,6 +74,7 @@ export interface PokemonInstance {
   spriteUrl: string | null;
   evolutionChainUrl: string;
   growthRateUrl: string;
+  megaForm: MegaFormState | null;
   createdAt: number;
   updatedAt: number;
 }

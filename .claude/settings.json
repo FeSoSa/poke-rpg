@@ -1,4 +1,14 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(adb -s b4a6599e reverse tcp:8081 tcp:8081)",
+      "Bash(adb -s b4a6599e shell am force-stop com.fesosa.pokerpg)",
+      "Bash(adb -s b4a6599e shell am start -n com.fesosa.pokerpg/.MainActivity)",
+      "Bash(adb -s b4a6599e logcat -d)",
+      "Bash(./gradlew.bat assembleRelease)",
+      "Bash(./gradlew.bat assembleDebug)"
+    ]
+  },
   "enabledPlugins": {
     "expo@claude-plugins-official": true
   }

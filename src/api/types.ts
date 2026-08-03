@@ -51,6 +51,11 @@ export interface ApiFlavorTextEntry {
   language: NamedApiResource;
 }
 
+export interface ApiPokemonVariety {
+  is_default: boolean;
+  pokemon: NamedApiResource;
+}
+
 export interface ApiPokemonSpecies {
   id: number;
   name: string;
@@ -58,6 +63,7 @@ export interface ApiPokemonSpecies {
   evolves_from_species: NamedApiResource | null;
   growth_rate: NamedApiResource;
   flavor_text_entries: ApiFlavorTextEntry[];
+  varieties: ApiPokemonVariety[];
 }
 
 export interface ApiEvolutionDetail {
@@ -93,6 +99,21 @@ export interface ApiType {
   damage_relations: ApiTypeDamageRelations;
 }
 
+export interface ApiMoveStatChange {
+  change: number; // positive = buff, negative = debuff
+  stat: NamedApiResource; // .name: 'attack' | 'defense' | 'special-attack' | 'special-defense' | 'speed' | ...
+}
+
+export interface ApiMoveMeta {
+  ailment: NamedApiResource; // .name: 'none' | 'paralysis' | 'burn' | 'poison' | 'sleep' | 'freeze' | 'confusion' | 'flinch' | ...
+  ailment_chance: number; // 0..100, 0 means "always" for moves whose whole purpose is the ailment
+  drain: number; // % of damage dealt returned as HP to the attacker; negative = recoil
+  healing: number; // % of attacker's max HP restored directly
+  flinch_chance: number; // 0..100
+  stat_chance: number; // 0..100, 0 means "always" for moves whose whole purpose is the stat change
+  category: NamedApiResource;
+}
+
 export interface ApiMove {
   id: number;
   name: string;
@@ -102,6 +123,9 @@ export interface ApiMove {
   priority: number;
   damage_class: NamedApiResource; // 'physical' | 'special' | 'status'
   type: NamedApiResource;
+  meta: ApiMoveMeta | null;
+  stat_changes: ApiMoveStatChange[];
+  target: NamedApiResource; // .name: 'user' | 'selected-pokemon' | ...
 }
 
 export interface ApiGrowthRateLevel {

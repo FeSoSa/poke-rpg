@@ -1,0 +1,146 @@
+diff --git a/node_modules/expo-nearby-connections/android/fix-prefab.gradle b/node_modules/expo-nearby-connections/android/fix-prefab.gradle
+new file mode 100644
+index 0000000..6f845a3
+--- /dev/null
++++ b/node_modules/expo-nearby-connections/android/fix-prefab.gradle
+@@ -0,0 +1,44 @@
++tasks.configureEach { task ->
++  def prefabConfigurePattern = ~/^prefab(.+)ConfigurePackage$/
++  def matcher = task.name =~ prefabConfigurePattern
++  if (matcher.matches()) {
++    def variantName = matcher[0][1]
++    task.outputs.upToDateWhen { false }
++    task.dependsOn("externalNativeBuild${variantName}")
++  }
++}
++
++afterEvaluate {
++  def abis = reactNativeArchitectures()
++  rootProject.allprojects.each { proj ->
++    if (proj === rootProject) return
++
++    def dependsOnThisLib = proj.configurations.findAll { it.canBeResolved }.any { config ->
++      config.dependencies.any { dep ->
++        dep.group == project.group && dep.name == project.name
++      }
++    }
++    if (!dependsOnThisLib && proj != project) return
++
++    if (!proj.plugins.hasPlugin('com.android.application') && !proj.plugins.hasPlugin('com.android.library')) {
++      return
++    }
++
++    def variants = proj.android.hasProperty('applicationVariants') ? proj.android.applicationVariants : proj.android.libraryVariants
++    variants.all { variant ->
++      def variantName = variant.name
++      abis.each { abi ->
++        def searchDir = new File(proj.projectDir, ".cxx/${variantName}")
++        if (!searchDir.exists()) return
++        def matches = []
++        searchDir.eachDir { randomDir ->
++          def prefabFile = new File(randomDir, "${abi}/prefab_config.json")
++          if (prefabFile.exists()) matches << prefabFile
++        }
++        matches.each { prefabConfig ->
++          prefabConfig.setLastModified(System.currentTimeMillis())
++        }
++      }
++    }
++  }
++}
+diff --git a/node_modules/expo-nearby-connections/build/index.js b/node_modules/expo-nearby-connections/build/index.js
+index b8a960a..b6d67b0 100644
+--- a/node_modules/expo-nearby-connections/build/index.js
++++ b/node_modules/expo-nearby-connections/build/index.js
+@@ -1,6 +1,6 @@
+-export * from "./native-modules/advertise";
+-export * from "./native-modules/connection";
+-export * from "./native-modules/discovery";
+-export * from "./native-modules/permission";
+-export * from "./types/nearby-connections.types";
++export * from "./native-modules/advertise.js";
++export * from "./native-modules/connection.js";
++export * from "./native-modules/discovery.js";
++export * from "./native-modules/permission.js";
++export * from "./types/nearby-connections.types.js";
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
+diff --git a/node_modules/expo-nearby-connections/build/native-modules/advertise.js b/node_modules/expo-nearby-connections/build/native-modules/advertise.js
+index 71c8d2e..2184cbc 100644
+--- a/node_modules/expo-nearby-connections/build/native-modules/advertise.js
++++ b/node_modules/expo-nearby-connections/build/native-modules/advertise.js
+@@ -1,5 +1,5 @@
+-import { Strategy } from "../NearbyConnections.nitro";
+-import { connectedHandler, disconnectedHandler, invitationReceivedHandler, nearbyConnectionsModule, } from "./nearby-connections-module";
++import { Strategy } from "../NearbyConnections.nitro.js";
++import { connectedHandler, disconnectedHandler, invitationReceivedHandler, nearbyConnectionsModule, } from "./nearby-connections-module.js";
+ export const startAdvertise = async (name, strategy = Strategy.P2P_STAR) => {
+     return nearbyConnectionsModule.startAdvertise(name, strategy);
+ };
+diff --git a/node_modules/expo-nearby-connections/build/native-modules/connection.js b/node_modules/expo-nearby-connections/build/native-modules/connection.js
+index 374d478..ff6a75e 100644
+--- a/node_modules/expo-nearby-connections/build/native-modules/connection.js
++++ b/node_modules/expo-nearby-connections/build/native-modules/connection.js
+@@ -1,4 +1,4 @@
+-import { nearbyConnectionsModule, textReceivedHandler, } from "./nearby-connections-module";
++import { nearbyConnectionsModule, textReceivedHandler, } from "./nearby-connections-module.js";
+ export const requestConnection = async (advertisePeerId) => {
+     return nearbyConnectionsModule.requestConnection(advertisePeerId);
+ };
+diff --git a/node_modules/expo-nearby-connections/build/native-modules/discovery.js b/node_modules/expo-nearby-connections/build/native-modules/discovery.js
+index 2dd70a2..4589cc9 100644
+--- a/node_modules/expo-nearby-connections/build/native-modules/discovery.js
++++ b/node_modules/expo-nearby-connections/build/native-modules/discovery.js
+@@ -1,5 +1,5 @@
+-import { Strategy } from "../NearbyConnections.nitro";
+-import { nearbyConnectionsModule, peerFoundHandler, peerLostHandler, } from "./nearby-connections-module";
++import { Strategy } from "../NearbyConnections.nitro.js";
++import { nearbyConnectionsModule, peerFoundHandler, peerLostHandler, } from "./nearby-connections-module.js";
+ export const startDiscovery = async (name, strategy = Strategy.P2P_STAR) => {
+     return nearbyConnectionsModule.startDiscovery(name, strategy);
+ };
+diff --git a/node_modules/expo-nearby-connections/build/native-modules/nearby-connections-module.js b/node_modules/expo-nearby-connections/build/native-modules/nearby-connections-module.js
+index c251fdf..276754c 100644
+--- a/node_modules/expo-nearby-connections/build/native-modules/nearby-connections-module.js
++++ b/node_modules/expo-nearby-connections/build/native-modules/nearby-connections-module.js
+@@ -1,5 +1,5 @@
+ import { NitroModules } from "react-native-nitro-modules";
+-import { createEventHandler } from "../utilities/create-event-handler";
++import { createEventHandler } from "../utilities/create-event-handler.js";
+ export const nearbyConnectionsModule = NitroModules.createHybridObject("NearbyConnections");
+ // All handlers are created and wired here so that importing any single function
+ // from this library guarantees all native callbacks are registered.
+diff --git a/node_modules/expo-nearby-connections/build/native-modules/permission.js b/node_modules/expo-nearby-connections/build/native-modules/permission.js
+index 0d707d7..8dc4e48 100644
+--- a/node_modules/expo-nearby-connections/build/native-modules/permission.js
++++ b/node_modules/expo-nearby-connections/build/native-modules/permission.js
+@@ -1,4 +1,4 @@
+-import { nearbyConnectionsModule } from "./nearby-connections-module";
++import { nearbyConnectionsModule } from "./nearby-connections-module.js";
+ export const isPlayServicesAvailable = async () => {
+     return nearbyConnectionsModule.isPlayServicesAvailable();
+ };
+diff --git a/node_modules/expo-nearby-connections/build/types/nearby-connections.types.js b/node_modules/expo-nearby-connections/build/types/nearby-connections.types.js
+index cfe51c9..02cc2c6 100644
+--- a/node_modules/expo-nearby-connections/build/types/nearby-connections.types.js
++++ b/node_modules/expo-nearby-connections/build/types/nearby-connections.types.js
+@@ -1,2 +1,2 @@
+-export { Strategy } from "../NearbyConnections.nitro";
++export { Strategy } from "../NearbyConnections.nitro.js";
+ //# sourceMappingURL=nearby-connections.types.js.map
+\ No newline at end of file
+diff --git a/node_modules/expo-nearby-connections/package.json b/node_modules/expo-nearby-connections/package.json
+index 088608d..b6b4fbc 100644
+--- a/node_modules/expo-nearby-connections/package.json
++++ b/node_modules/expo-nearby-connections/package.json
+@@ -8,7 +8,9 @@
+     ".": {
+       "types": "./build/index.d.ts",
+       "default": "./build/index.js"
+-    }
++    },
++    "./app.plugin.js": "./app.plugin.js",
++    "./package.json": "./package.json"
+   },
+   "files": [
+     "android/src",

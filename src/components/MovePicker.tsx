@@ -2,9 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { PokeApi } from '../api/pokeClient';
-import type { ApiPokemon } from '../api/types';
+import type { ApiMove, ApiPokemon } from '../api/types';
 import type { EquippedMove } from '../domain/types';
 import { DEFAULT_MAX_PP } from '../domain/pp';
+import { DamageClassBadge } from './DamageClassBadge';
+import { MoveEffectHint } from './MoveEffectHint';
+import { TypeBadge } from './TypeBadge';
 import { Colors, Fonts, Radius, Spacing } from '../theme/theme';
 import { Strings } from '../i18n/strings';
 
@@ -50,11 +53,14 @@ interface MovePickerProps {
 export function MovePicker({ pokemonUrl, level, equipped, onChange }: MovePickerProps) {
   const [moves, setMoves] = useState<LearnableMove[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [details, setDetails] = useState<Record<string, ApiMove>>({});
+  const [equipping, setEquipping] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setMoves(null);
     setError(null);
+    setDetails({});
     PokeApi.getPokemonByUrl(pokemonUrl)
       .then((pokemon) => {
         if (!cancelled) setMoves(extractLearnableMoves(pokemon, level));
@@ -67,12 +73,44 @@ export function MovePicker({ pokemonUrl, level, equipped, onChange }: MovePicker
     };
   }, [pokemonUrl, level]);
 
-  const toggle = (move: LearnableMove) => {
+  // Populate category badges progressively in the background, one at a time,
+  // so opening a Pokémon with many learnable moves doesn't block the UI
+  // behind the global PokeAPI request throttle (see requestQueue.ts).
+  useEffect(() => {
+    if (!moves) return;
+    let cancelled = false;
+    (async () => {
+      for (const move of moves) {
+        if (cancelled) return;
+        try {
+          const detail = await PokeApi.getMoveByUrl(move.url);
+          if (!cancelled) setDetails((prev) => ({ ...prev, [move.name]: detail }));
+        } catch {
+          // Offline or move fetch failed — badge simply stays absent for this move.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [moves]);
+
+  const toggle = async (move: LearnableMove) => {
     const isEquipped = equipped.some((m) => m.name === move.name);
     if (isEquipped) {
       onChange(equipped.filter((m) => m.name !== move.name));
-    } else if (equipped.length < 4) {
+      return;
+    }
+    if (equipped.length >= 4 || equipping) return;
+    setEquipping(move.name);
+    try {
+      const detail = details[move.name] ?? (await PokeApi.getMoveByUrl(move.url));
+      const pp = detail.pp ?? DEFAULT_MAX_PP;
+      onChange([...equipped, { name: move.name, url: move.url, currentPP: pp, maxPP: pp }]);
+    } catch {
       onChange([...equipped, { name: move.name, url: move.url, currentPP: DEFAULT_MAX_PP, maxPP: DEFAULT_MAX_PP }]);
+    } finally {
+      setEquipping(null);
     }
   };
 
@@ -90,7 +128,8 @@ export function MovePicker({ pokemonUrl, level, equipped, onChange }: MovePicker
       <View>
         {moves.map((item) => {
           const isEquipped = equipped.some((m) => m.name === item.name);
-          const disabled = !isEquipped && equipped.length >= 4;
+          const disabled = (!isEquipped && equipped.length >= 4) || equipping === item.name;
+          const detail = details[item.name];
           return (
             <Pressable
               key={item.name}
@@ -98,12 +137,21 @@ export function MovePicker({ pokemonUrl, level, equipped, onChange }: MovePicker
               onPress={() => toggle(item)}
               disabled={disabled}
             >
-              <Text style={[styles.rowText, isEquipped && styles.rowTextSelected]}>
-                {item.name.replace(/-/g, ' ')}
-              </Text>
+              <View style={styles.rowInfo}>
+                <Text style={[styles.rowText, isEquipped && styles.rowTextSelected]}>
+                  {item.name.replace(/-/g, ' ')}
+                </Text>
+                {detail && <MoveEffectHint move={detail} compact />}
+              </View>
               <View style={styles.rowRight}>
+                {detail && <TypeBadge type={detail.type.name} compact />}
+                {detail && <DamageClassBadge damageClass={detail.damage_class.name} compact />}
                 <Text style={styles.rowLevel}>{Strings.movePicker.levelShort(item.levelLearnedAt)}</Text>
-                {isEquipped && <Check size={14} color={Colors.accent} strokeWidth={2.5} />}
+                {equipping === item.name ? (
+                  <ActivityIndicator size="small" color={Colors.accent} />
+                ) : (
+                  isEquipped && <Check size={14} color={Colors.accent} strokeWidth={2.5} />
+                )}
               </View>
             </Pressable>
           );
@@ -127,6 +175,7 @@ const styles = StyleSheet.create({
   },
   rowSelected: { backgroundColor: Colors.accentDim, borderWidth: 1, borderColor: Colors.accent },
   rowDisabled: { opacity: 0.35 },
+  rowInfo: { flex: 1, marginRight: Spacing.xs },
   rowText: { textTransform: 'capitalize', color: Colors.text, fontFamily: Fonts.body, fontSize: 13 },
   rowTextSelected: { color: Colors.accentGlow, fontFamily: Fonts.bodySemiBold },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },

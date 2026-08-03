@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
 import { AlertTriangle, Check } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PokeApi, PokeApiUnavailableError } from '../api/pokeClient';
@@ -82,7 +82,7 @@ export function AddPokemonConfirmScreen({ route, navigation }: Props) {
     bundle.pokemon.sprites.other?.['official-artwork']?.front_default ?? bundle.pokemon.sprites.front_default;
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.title}>{Strings.addPokemon.confirmTitle}</Text>
       {spriteUrl ? <Image source={{ uri: spriteUrl }} style={styles.sprite} /> : <View style={styles.sprite} />}
       <Text style={styles.name}>{bundle.pokemon.name}</Text>
@@ -107,12 +107,13 @@ export function AddPokemonConfirmScreen({ route, navigation }: Props) {
           </>
         )}
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.bg, alignItems: 'center', padding: Spacing.xl },
+  container: { flex: 1, backgroundColor: Colors.bg },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.bg, gap: Spacing.sm },
   hint: { color: Colors.muted, fontFamily: Fonts.body },
   title: {
